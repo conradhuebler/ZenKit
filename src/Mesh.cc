@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: MIT
 #include "zenkit/Mesh.hh"
 #include "zenkit/Archive.hh"
+#include "zenkit/Error.hh"
 #include "zenkit/Stream.hh"
+
+#include "Internal.hh"
 
 #include <algorithm>
 #include <unordered_set>
@@ -23,6 +26,92 @@ namespace zenkit {
 		END = 0xB060
 	};
 
+	/// \return Whether a chunk of a mesh starts at the given position.
+	static bool is_mesh_chunk(Read* r, size_t position) {
+		auto const current = static_cast<ssize_t>(r->tell());
+		r->seek(0, Whence::END);
+		auto const length = r->tell();
+
+		bool valid = false;
+		if (position + 6 <= length) {
+			r->seek(static_cast<ssize_t>(position), Whence::BEG);
+			auto const type = static_cast<MeshChunkType>(r->read_ushort());
+			auto const size = r->read_uint();
+
+			switch (type) {
+			case MeshChunkType::MARKER:
+			case MeshChunkType::BBOX:
+			case MeshChunkType::MATERIAL:
+			case MeshChunkType::LIGHTMAPS:
+			case MeshChunkType::LIGHTMAPS_SHARED:
+			case MeshChunkType::VERTICES:
+			case MeshChunkType::FEATURES:
+			case MeshChunkType::POLYGONS:
+			case MeshChunkType::END:
+				valid = size <= length - position - 6;
+				break;
+			}
+		}
+
+		r->seek(current, Whence::BEG);
+		return valid;
+	}
+
+	/// \brief Get the end of the material chunk the reader has just read.
+	///
+	/// Some worlds declare the chunk shorter than it is, DRAGONISLAND.ZEN of the mod Renovation by 177 bytes. The
+	/// materials know their own length, so go on after them if there is a chunk there, but none at the declared end.
+	static size_t material_chunk_end(Read* r, size_t declared_end) {
+		auto const actual = r->tell();
+		if (actual > declared_end && !is_mesh_chunk(r, declared_end) && is_mesh_chunk(r, actual)) {
+			ZKLOGW("Mesh", "Material chunk is %zu bytes longer than declared", actual - declared_end);
+			return actual;
+		}
+		return declared_end;
+	}
+
+	static void read_materials(Read* r, Mesh& mesh, std::uint16_t version) {
+		auto matreader = ReadArchive::from(r);
+
+		mesh.materials.resize(r->read_uint());
+		for (auto& material : mesh.materials) {
+			material.load(*matreader);
+		}
+		if (version == MESH_VERSION_G2) {
+			mesh.alpha_test = r->read_byte() != 0;
+		}
+	}
+
+	void skip_mesh(Read* r) {
+		auto const begin = static_cast<ssize_t>(r->tell());
+		r->seek(0, Whence::END);
+		auto const length = r->tell();
+		r->seek(begin, Whence::BEG);
+
+		std::uint16_t version = 0;
+		while (!r->eof()) {
+			auto const type = static_cast<MeshChunkType>(r->read_ushort());
+			auto const size = r->read_uint();
+			auto const start = r->tell();
+			auto target = start + size;
+
+			if (type == MeshChunkType::MARKER) {
+				version = r->read_ushort();
+			} else if (type == MeshChunkType::MATERIAL && !is_mesh_chunk(r, target)) {
+				Mesh mesh {};
+				read_materials(r, mesh, version);
+				target = material_chunk_end(r, target);
+			}
+
+			if (target > length) break;
+
+			r->seek(static_cast<ssize_t>(target), Whence::BEG);
+			if (type == MeshChunkType::END) return;
+		}
+
+		throw ParserError {"Mesh", "broken chunk or no end of the mesh"};
+	}
+
 	bool PolygonFlagSet::operator==(PolygonFlagSet const& b) const {
 		return is_portal == b.is_portal && is_occluder == b.is_occluder && is_sector == b.is_sector &&
 		    should_relight == b.should_relight && is_outdoor == b.is_outdoor &&
@@ -41,7 +130,7 @@ namespace zenkit {
 		proto::read_chunked<MeshChunkType>(
 		    r,
 		    "Mesh",
-		    [this, &version, force_wide_indices](Read* c, MeshChunkType type) {
+		    [this, &version, force_wide_indices](Read* c, MeshChunkType type, size_t& target) {
 			    switch (type) {
 			    case MeshChunkType::MARKER:
 				    version = c->read_ushort();
@@ -52,19 +141,10 @@ namespace zenkit {
 				    this->bbox.load(c);
 				    this->obb.load(c);
 				    break;
-			    case MeshChunkType::MATERIAL: {
-				    auto matreader = ReadArchive::from(c);
-
-				    this->materials.resize(c->read_uint());
-				    for (auto& material : this->materials) {
-					    material.load(*matreader);
-				    }
-				    if (version == MESH_VERSION_G2) {
-					    this->alpha_test = c->read_byte() != 0;
-				    }
-
+			    case MeshChunkType::MATERIAL:
+				    read_materials(c, *this, version);
+				    target = material_chunk_end(c, target);
 				    break;
-			    }
 			    case MeshChunkType::VERTICES:
 				    this->vertices.resize(c->read_uint());
 

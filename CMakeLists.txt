@@ -75,6 +75,7 @@ list(APPEND _ZK_TESTS
         tests/TestDaedalusScript.cc
         tests/TestFont.cc
         tests/TestMaterial.cc
+        tests/TestMeshChunks.cc
         tests/TestModel.cc
         tests/TestModelAnimation.cc
         tests/TestModelHierarchy.cc

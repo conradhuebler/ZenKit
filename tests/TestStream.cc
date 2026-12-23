@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 #include "zenkit/Stream.hh"
 
+#include <cstring>
 #include <doctest/doctest.h>
 
 template <typename... Args>
@@ -153,7 +154,7 @@ TEST_SUITE("Read") {
 				_m_pos += len;
 				return len;
 			}
-			void seek(zenkit::ssize_t off, zenkit::Whence) noexcept override {
+			void seek(ssize_t off, zenkit::Whence) noexcept override {
 				_m_pos = size_t(std::ptrdiff_t(_m_pos) + off);
 			}
 			[[nodiscard]] size_t tell() const noexcept override {

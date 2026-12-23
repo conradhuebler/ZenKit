@@ -9,6 +9,8 @@
 #include "zenkit/CutsceneLibrary.hh"
 
 namespace zenkit {
+	void skip_mesh(Read* r); // Mesh.cc
+
 	[[maybe_unused]] static constexpr uint32_t BSP_VERSION_G1 = 0x2090000;
 	static constexpr uint32_t BSP_VERSION_G2 = 0x4090000;
 
@@ -92,13 +94,8 @@ namespace zenkit {
 				auto bsp_version = raw->read_uint();
 				(void) /* size = */ raw->read_uint();
 
-				std::uint16_t chunk_type;
 				auto mesh_offset = raw->tell();
-
-				do {
-					chunk_type = raw->read_ushort();
-					raw->seek(raw->read_uint(), Whence::CUR);
-				} while (chunk_type != 0xB060);
+				skip_mesh(raw);
 
 				auto is_xzen = r.get_header().user == "XZEN";
 				if (is_xzen) {
