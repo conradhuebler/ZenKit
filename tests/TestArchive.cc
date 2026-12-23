@@ -6,6 +6,10 @@
 
 #include <doctest/doctest.h>
 
+#include <cstring>
+#include <string>
+#include <vector>
+
 TEST_SUITE("ReadArchive") {
 	TEST_CASE("ReadArchive.from(ASCII)") {
 		zenkit::Logger::set_default(zenkit::LogLevel::DEBUG);
@@ -117,6 +121,19 @@ TEST_SUITE("ReadArchive") {
 		CHECK_EQ(reader->read_string(), "MODIBOOKS01.TGA");
 		CHECK_EQ(reader->read_string(), "256 256");
 		CHECK_EQ(reader->read_float(), 0.0f);
+	}
+
+	TEST_CASE("ReadArchive.open(BINARY) keeps data starting with a line break byte") {
+		std::string const header =
+		    "ZenGin Archive\nver 1\nzCArchiverGeneric\nBINARY\nsaveGame 0\nEND\nobjects 3338     \nEND\n\n";
+		std::vector<std::byte> bytes(header.size() + 4);
+		std::memcpy(bytes.data(), header.data(), header.size());
+		bytes[header.size() + 0] = std::byte {0x0A};
+		bytes[header.size() + 1] = std::byte {0x0D};
+
+		auto in = zenkit::Read::from(&bytes);
+		auto reader = zenkit::ReadArchive::from(in.get());
+		CHECK_EQ(in->read_uint(), 3338);
 	}
 
 	TEST_CASE("ReadArchive.open(BIN_SAFE)" * doctest::skip()) {

@@ -22,8 +22,14 @@ namespace zenkit {
 			}
 		}
 
-		if (read->read_line_then_ignore("\n") != "END") {
+		if (read->read_line(false) != "END") {
 			throw ParserError {"ReadArchiveBinary", "second END missing"};
+		}
+
+		// Exactly one empty line follows. The binary data after it may begin with a line break byte as well,
+		// e.g. a mesh with 3338 (0x0D0A) materials, so skipping all of them would eat into the data.
+		if (read->read_char() != '\n') {
+			read->seek(-1, Whence::CUR);
 		}
 	}
 
