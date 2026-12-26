@@ -530,7 +530,15 @@ namespace zenkit {
 
 		// Optional events block.
 		if (this->maybe<MdsToken::LBRACE>()) {
-			this->ignore_block();
+			MdsAnimation ani {};
+			this->parse_events(ani);
+			comb.events = std::move(ani.events);
+			comb.pfx = std::move(ani.pfx);
+			comb.pfx_stop = std::move(ani.pfx_stop);
+			comb.sfx = std::move(ani.sfx);
+			comb.sfx_ground = std::move(ani.sfx_ground);
+			comb.morph = std::move(ani.morph);
+			comb.tremors = std::move(ani.tremors);
 		}
 
 		return comb;

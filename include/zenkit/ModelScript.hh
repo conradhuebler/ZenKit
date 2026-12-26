@@ -254,6 +254,16 @@ namespace zenkit {
 		AnimationFlags flags {AnimationFlags::NONE};
 		std::string model;
 		std::int32_t last_frame;
+
+		/// The events of the combination itself, not of the animations it combines. Their frames are numbered
+		/// like the frames of the first combined animation.
+		std::vector<MdsEventTag> events {};
+		std::vector<MdsParticleEffect> pfx {};
+		std::vector<MdsParticleEffectStop> pfx_stop {};
+		std::vector<MdsSoundEffect> sfx {};
+		std::vector<MdsSoundEffectGround> sfx_ground {};
+		std::vector<MdsMorphAnimation> morph {};
+		std::vector<MdsCameraTremor> tremors {};
 	};
 
 	/// \brief Represents a *ZenGin* model script.

@@ -181,10 +181,19 @@ namespace zenkit {
 
 	void parse_binary_script(ModelScript& script, Read* r) {
 		auto ani_index = static_cast<uint32_t>(-1);
+		// Event chunks belong to the `aniComb` or `ani` chunk they follow.
+		bool in_combination = false;
+		auto const add_event = [&script, &ani_index, &in_combination](auto member_ani, auto member_comb, auto&& event) {
+			if (in_combination) {
+				(script.combinations.back().*member_comb).push_back(std::forward<decltype(event)>(event));
+			} else {
+				(script.animations[ani_index].*member_ani).push_back(std::forward<decltype(event)>(event));
+			}
+		};
 		proto::read_chunked<ModelScriptBinaryChunkType>(
 		    r,
 		    "ModelScript.Binary",
-		    [&script, &ani_index](Read* c, ModelScriptBinaryChunkType type) {
+		    [&script, &ani_index, &in_combination, &add_event](Read* c, ModelScriptBinaryChunkType type) {
 			    switch (type) {
 			    case ModelScriptBinaryChunkType::MESH_AND_TREE: {
 				    MdsSkeleton mat {};
@@ -214,9 +223,11 @@ namespace zenkit {
 				    anim.collision_volume_scale = c->read_float();
 				    script.animations.push_back(std::move(anim));
 				    ++ani_index;
+				    in_combination = false;
 				    break;
 			    }
 			    case ModelScriptBinaryChunkType::ANIMATION_ALIAS: {
+				    in_combination = false;
 				    MdsAnimationAlias alias {};
 				    alias.name = c->read_line(false);
 				    alias.layer = c->read_uint();
@@ -231,6 +242,7 @@ namespace zenkit {
 				    break;
 			    }
 			    case ModelScriptBinaryChunkType::ANIMATION_BLEND: {
+				    in_combination = false;
 				    MdsAnimationBlend blend {};
 				    blend.name = c->read_line(false);
 				    blend.next = c->read_line(false);
@@ -250,6 +262,7 @@ namespace zenkit {
 				    combo.model = c->read_line(false);
 				    combo.last_frame = c->read_int();
 				    script.combinations.push_back(std::move(combo));
+				    in_combination = true;
 				    break;
 			    }
 			    case ModelScriptBinaryChunkType::ANIMATION_DISABLE:
@@ -262,7 +275,7 @@ namespace zenkit {
 				    trem.field2 = c->read_int();
 				    trem.field3 = c->read_int();
 				    trem.field4 = c->read_int();
-				    script.animations[ani_index].tremors.push_back(trem);
+				    add_event(&MdsAnimation::tremors, &MdsAnimationCombine::tremors, trem);
 				    break;
 			    }
 			    case ModelScriptBinaryChunkType::EVENT_SFX: {
@@ -271,7 +284,7 @@ namespace zenkit {
 				    effect.name = c->read_line(false);
 				    effect.range = c->read_float();
 				    effect.empty_slot = c->read_uint() != 0;
-				    script.animations[ani_index].sfx.push_back(std::move(effect));
+				    add_event(&MdsAnimation::sfx, &MdsAnimationCombine::sfx, std::move(effect));
 				    break;
 			    }
 			    case ModelScriptBinaryChunkType::EVENT_SFX_GROUND: {
@@ -280,7 +293,7 @@ namespace zenkit {
 				    effect.name = c->read_line(false);
 				    effect.range = c->read_float();
 				    effect.empty_slot = c->read_uint() != 0;
-				    script.animations[ani_index].sfx_ground.push_back(std::move(effect));
+				    add_event(&MdsAnimation::sfx_ground, &MdsAnimationCombine::sfx_ground, std::move(effect));
 				    break;
 			    }
 			    case ModelScriptBinaryChunkType::MODEL_TAG: {
@@ -373,7 +386,7 @@ namespace zenkit {
 					    break;
 				    }
 
-				    script.animations[ani_index].events.push_back(std::move(event));
+				    add_event(&MdsAnimation::events, &MdsAnimationCombine::events, std::move(event));
 				    break;
 			    }
 			    case ModelScriptBinaryChunkType::EVENT_PFX: {
@@ -383,14 +396,14 @@ namespace zenkit {
 				    effect.name = c->read_line(false);
 				    effect.position = c->read_line(false);
 				    effect.attached = c->read_uint() != 0;
-				    script.animations[ani_index].pfx.push_back(std::move(effect));
+				    add_event(&MdsAnimation::pfx, &MdsAnimationCombine::pfx, std::move(effect));
 				    break;
 			    }
 			    case ModelScriptBinaryChunkType::EVENT_PFX_STOP: {
 				    MdsParticleEffectStop effect {};
 				    effect.frame = c->read_int();
 				    effect.index = c->read_int();
-				    script.animations[ani_index].pfx_stop.push_back(effect);
+				    add_event(&MdsAnimation::pfx_stop, &MdsAnimationCombine::pfx_stop, effect);
 				    break;
 			    }
 			    case ModelScriptBinaryChunkType::EVENT_MM_ANI: {
@@ -400,7 +413,7 @@ namespace zenkit {
 				    anim.node = c->read_line(false);
 				    (void) c->read_float();
 				    (void) c->read_float();
-				    script.animations[ani_index].morph.push_back(std::move(anim));
+				    add_event(&MdsAnimation::morph, &MdsAnimationCombine::morph, std::move(anim));
 				    break;
 			    }
 			    case ModelScriptBinaryChunkType::ROOT:
